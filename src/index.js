@@ -6,6 +6,7 @@ import { commandData, handleCommand } from "./commands.js"
 import { loadConfig } from "./config.js"
 import { truncate } from "./format.js"
 import { Store } from "./store.js"
+import { pickAudioAttachment, transcribeAttachment } from "./voice.js"
 
 const logger = console
 
@@ -16,6 +17,21 @@ async function replyEphemeral(interaction, content) {
     else await interaction.reply(payload)
   } catch {
     // Interaction may have expired.
+  }
+}
+
+const messageQueues = new Map()
+
+/** Serialize message handling per Discord channel so voice notes keep their order. */
+async function runQueued(channelId, task) {
+  const previous = messageQueues.get(channelId) ?? Promise.resolve()
+  const current = previous.then(task, task)
+  const settled = current.catch(() => {})
+  messageQueues.set(channelId, settled)
+  try {
+    return await current
+  } finally {
+    if (messageQueues.get(channelId) === settled) messageQueues.delete(channelId)
   }
 }
 
@@ -111,10 +127,30 @@ async function main() {
       const bound = store.sessionForChannel(message.channelId)
       if (!bound) return
       const text = message.content?.trim()
-      if (!text) return
+      const audio = config.voiceEnabled ? pickAudioAttachment(message, config.voiceMaxBytes) : null
+      if (!text && !audio) return
 
       await message.react("👀").catch(() => {})
-      await oc.session.prompt({ sessionID: bound.id, text })
+      await runQueued(message.channelId, async () => {
+        if (text) {
+          await oc.session.prompt({ sessionID: bound.id, text })
+          return
+        }
+        try {
+          const transcript = await transcribeAttachment({ url: audio.url, config })
+          if (!transcript) {
+            await message.reply("🎤 Couldn't hear anything in that voice note.").catch(() => {})
+            return
+          }
+          await message.reply(truncate(`🎤 heard: ${transcript}`, 2000)).catch(() => {})
+          await oc.session.prompt({ sessionID: bound.id, text: transcript })
+        } catch (err) {
+          logger.error("[voice] transcription failed:", err?.message ?? err)
+          await message
+            .reply(truncate(`⚠️ Could not transcribe that voice note: ${err?.message ?? err}`, 2000))
+            .catch(() => {})
+        }
+      })
     } catch (err) {
       logger.error("[discord] message handler failed:", err)
       await message.reply(truncate(`⚠️ ${err?.message ?? err}`, 2000)).catch(() => {})

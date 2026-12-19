@@ -1,6 +1,8 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from "discord.js"
+import { rm } from "node:fs/promises"
 import { FormManager } from "./form-manager.js"
 import { previewInput, sleep, splitChunks, truncate } from "./format.js"
+import { cleanForSpeech, synthesizeSpeech } from "./voice.js"
 
 const EVENT_TYPES = [
   "session.text.delta",
@@ -38,6 +40,8 @@ export class Bridge {
     this.toolMessages = new Map()
     /** requestID -> { message, sessionID } */
     this.permissionMessages = new Map()
+    /** channelID -> pending TTS chain */
+    this.ttsQueues = new Map()
 
     this.forms = new FormManager({ bridge: this })
   }
@@ -225,6 +229,37 @@ export class Bridge {
     stream.ended = true
     stream.dirty = true
     await this.#flushStream(stream)
+    this.#queueSpeech(stream.channelId, data.text ?? stream.text)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Spoken replies (text-to-speech)
+  // ---------------------------------------------------------------------------
+
+  #queueSpeech(channelId, text) {
+    if (!this.config.ttsEnabled) return
+    if (!this.store.voiceReplyEnabled(channelId, true)) return
+    if (!cleanForSpeech(text)) return
+    const previous = this.ttsQueues.get(channelId) ?? Promise.resolve()
+    const current = previous
+      .then(() => this.#speak(channelId, text))
+      .catch((err) => this.logger.warn("[tts] spoken reply failed:", err?.message ?? err))
+    this.ttsQueues.set(channelId, current)
+    current.finally(() => {
+      if (this.ttsQueues.get(channelId) === current) this.ttsQueues.delete(channelId)
+    })
+  }
+
+  async #speak(channelId, text) {
+    const file = await synthesizeSpeech({ text, config: this.config })
+    if (!file) return
+    try {
+      const channel = await this.getChannel(channelId)
+      if (!channel) return
+      await channel.send({ files: [{ attachment: file, name: "reply.ogg" }] })
+    } finally {
+      await rm(file, { force: true }).catch(() => {})
+    }
   }
 
   async #flushStream(stream) {

@@ -97,12 +97,51 @@ The bot logs into Discord, registers slash commands, then connects to the OpenCo
 | `/status` | Shows the bound session, directory and pending permission/form counts. |
 | `/abort` | Interrupts the current turn in the bound session. |
 | `/detach` | Unbinds this channel/thread (the OpenCode session is kept). |
+| `/voice [mode]` | Shows or toggles spoken replies for this channel (`on` / `off`). |
 
 In a bound thread, just send a message to prompt the agent. The bot reacts with 👀 and streams the answer back.
 
 - **Permissions** appear as a message with buttons. Only `ALLOWED_USERS` can click them. `Reject` rejects that request and other pending requests in the session.
 - **Questions** appear as a header plus one message per field: selects for option questions, Yes/No buttons for booleans, and an **Answer** button that opens a modal for free text (option questions with `custom: true` also get an "Other (type your own)" option). The form is submitted automatically once every visible field is answered or skipped. **Cancel** dismisses the question.
 - Permissions and forms from sessions that aren't bound to a Discord channel are posted to `NOTIFY_CHANNEL_ID` if set; otherwise they are ignored by the bot (they still show in the TUI).
+
+## Voice mode
+
+Two optional features, both off by default:
+
+- **Voice notes (STT)** — send a Discord voice message (or any audio attachment) in a bound thread. The bot downloads it, transcodes it with `ffmpeg`, transcribes it with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and prompts the agent with the transcript. It replies `🎤 heard: ...` so you can check the transcription.
+- **Spoken replies (TTS)** — when enabled, each finished assistant message is also posted as a short OGG/Opus audio attachment read by [piper](https://github.com/rhasspy/piper). Toggle per channel with `/voice on|off`.
+
+### Setup
+
+```sh
+# whisper.cpp + base.en model (~142 MB)
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/tools/whisper.cpp
+cmake -S ~/tools/whisper.cpp -B ~/tools/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON
+cmake --build ~/tools/whisper.cpp/build -j"$(nproc)"
+~/tools/whisper.cpp/models/download-ggml-model.sh base.en
+
+# piper + a voice (~61 MB)
+pipx install piper-tts
+mkdir -p ~/tools/piper-voices && cd ~/tools/piper-voices
+curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json
+```
+
+Then in `.env`:
+
+```sh
+VOICE_ENABLED=1
+WHISPER_BIN=~/tools/whisper.cpp/build/bin/whisper-cli
+WHISPER_MODEL=~/tools/whisper.cpp/models/ggml-base.en.bin
+TTS_ENABLED=1
+PIPER_BIN=~/.local/bin/piper
+PIPER_MODEL=~/tools/piper-voices/en_US-lessac-medium.onnx
+```
+
+Requires `ffmpeg` and `ffprobe` on `PATH`. Binaries and model paths accept `~` or names on `PATH`.
+
+Limits: audio up to `VOICE_MAX_BYTES` (25 MB) and `VOICE_MAX_SECONDS` (300 s); replies read up to `TTS_MAX_CHARS` characters with code blocks, links and emoji stripped. Bots cannot post Discord's native voice-message bubble, so spoken replies arrive as regular OGG attachments. Spoken replies are queued per channel and generated after each assistant message finishes; use `/voice off` if a reply is too noisy. Only `ALLOWED_USERS` can trigger either feature. The transcription and TTS engines are local; no audio leaves the machine.
 
 ## How it works
 
@@ -123,7 +162,7 @@ Relevant OpenCode APIs used: `session.create`, `session.list`, `session.get`, `s
 
 - **Live-only events**: OpenCode's event stream does not replay missed events. On every (re)connect the bot re-lists pending permissions and forms for bound sessions and updates stale buttons. If the bot itself restarts, already-posted *form* controls from before the restart become inactive, while pending forms are re-posted from scratch when the session emits/resyncs; permission buttons embed their IDs and keep working.
 - **Text limits**: assistant text is split into ~1900-character messages. Code fences spanning a split may render awkwardly.
-- **Attachments** (images/files from Discord) are not forwarded to the agent yet; text only.
+- **Attachments** (images/files from Discord) are not forwarded to the agent yet; text only. Audio attachments are transcribed when voice mode is enabled (see above).
 - **Form support**: string (with/without options, `custom` single-select), number, integer, boolean, multiselect, and basic external fields. Conditional `when` conditions are evaluated for visibility. In a multiselect, choosing the custom "Other" option alone opens a modal; combining it with real options keeps only the real options. Options beyond 25 are not shown.
 - **Threads**: `/new` and `/attach` create a thread per session. If the bot lacks thread permissions (or is run inside a thread), it binds the current channel instead.
 - **Local service version**: `Service.ensure()` starts/uses the OpenCode service matching the installed `opencode` CLI. If you use a different server, set `OPENCODE_URL` (and `OPENCODE_TOKEN` if it requires auth).

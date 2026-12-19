@@ -25,6 +25,16 @@ export const commandData = [
   new SlashCommandBuilder().setName("status").setDescription("Show the OpenCode session bound to this channel"),
   new SlashCommandBuilder().setName("abort").setDescription("Interrupt the agent in the bound session"),
   new SlashCommandBuilder().setName("detach").setDescription("Unbind this channel from its OpenCode session"),
+  new SlashCommandBuilder()
+    .setName("voice")
+    .setDescription("Turn spoken replies on or off for this channel")
+    .addStringOption((o) =>
+      o
+        .setName("mode")
+        .setDescription("on or off (omit to check the current state)")
+        .setRequired(false)
+        .addChoices({ name: "on", value: "on" }, { name: "off", value: "off" }),
+    ),
 ].map((command) => command.toJSON())
 
 function isInside(root, target) {
@@ -192,6 +202,23 @@ const handlers = {
     const removed = bridge.store.unbindChannel(interaction.channelId)
     if (!removed) return "This channel is not bound to a session."
     return `🔓 Unbound this channel from session \`${removed}\`. The session itself still exists; use \`/attach ${removed}\` to reconnect.`
+  },
+
+  async voice(interaction, ctx) {
+    const { bridge, config } = ctx
+    const bound = bridge.store.sessionForChannel(interaction.channelId)
+    if (!bound) return "No OpenCode session is bound to this channel. Use `/new` or `/attach`."
+    if (!config.ttsEnabled) {
+      return "Spoken replies are disabled in the gateway config (set TTS_ENABLED=1 and restart)."
+    }
+    const mode = interaction.options.getString("mode")?.toLowerCase()
+    if (mode === "on" || mode === "off") {
+      bridge.store.setVoiceReply(interaction.channelId, mode === "on")
+    }
+    const enabled = bridge.store.voiceReplyEnabled(interaction.channelId, true)
+    return enabled
+      ? "🔊 Spoken replies are **on** for this channel. Use `/voice mode:off` to turn them off."
+      : "🔇 Spoken replies are **off** for this channel. Use `/voice mode:on` to turn them on."
   },
 }
 

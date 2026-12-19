@@ -7,11 +7,12 @@ import path from "node:path"
  * shape:
  *   channels: { [channelId]: sessionId }
  *   sessions: { [sessionId]: { channelID, directory, title } }
+ *   voice: { [channelId]: boolean } — per-channel spoken-reply toggle
  */
 export class Store {
   constructor(file) {
     this.file = file
-    this.data = { channels: {}, sessions: {} }
+    this.data = { channels: {}, sessions: {}, voice: {} }
     this.#load()
   }
 
@@ -21,6 +22,7 @@ export class Store {
       const parsed = JSON.parse(readFileSync(this.file, "utf8"))
       this.data.channels = parsed.channels ?? {}
       this.data.sessions = parsed.sessions ?? {}
+      this.data.voice = parsed.voice ?? {}
     } catch (err) {
       throw new Error(`Could not read state file ${this.file}: ${err.message}`)
     }
@@ -76,6 +78,17 @@ export class Store {
     const current = this.data.sessions[sessionId]
     if (!current) return
     this.data.sessions[sessionId] = { ...current, ...patch }
+    this.save()
+  }
+
+  voiceReplyEnabled(channelId, fallback = true) {
+    const value = this.data.voice?.[channelId]
+    return typeof value === "boolean" ? value : fallback
+  }
+
+  setVoiceReply(channelId, enabled) {
+    this.data.voice ??= {}
+    this.data.voice[channelId] = Boolean(enabled)
     this.save()
   }
 }

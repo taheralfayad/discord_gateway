@@ -8,6 +8,16 @@ function parseList(value) {
     .filter(Boolean)
 }
 
+function parseBool(value, fallback = false) {
+  if (value === undefined || value === null || value === "") return fallback
+  return /^(1|true|yes|on)$/i.test(String(value).trim())
+}
+
+function positiveNumber(value, fallback) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
 export function expandHome(value) {
   if (value === "~") return os.homedir()
   if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(1))
@@ -30,6 +40,18 @@ export function loadConfig(env = process.env) {
   const streamThrottleMs = Number(env.STREAM_THROTTLE_MS || 1200)
   const textChunkLimit = Math.min(Math.max(Number(env.TEXT_CHUNK_LIMIT || 1900), 500), 2000)
 
+  const voiceEnabled = parseBool(env.VOICE_ENABLED, false)
+  const ttsEnabled = parseBool(env.TTS_ENABLED, false)
+  const whisperModel = env.WHISPER_MODEL ? path.resolve(expandHome(env.WHISPER_MODEL)) : null
+  const piperModel = env.PIPER_MODEL ? path.resolve(expandHome(env.PIPER_MODEL)) : null
+
+  if (voiceEnabled && !whisperModel) {
+    throw new Error("VOICE_ENABLED requires WHISPER_MODEL (path to a whisper.cpp ggml model)")
+  }
+  if (ttsEnabled && !piperModel) {
+    throw new Error("TTS_ENABLED requires PIPER_MODEL (path to a piper .onnx voice)")
+  }
+
   return {
     discordToken: env.DISCORD_TOKEN,
     discordGuildId: env.DISCORD_GUILD_ID || null,
@@ -43,5 +65,20 @@ export function loadConfig(env = process.env) {
     opencodeToken: env.OPENCODE_TOKEN || null,
     streamThrottleMs: Number.isFinite(streamThrottleMs) ? streamThrottleMs : 1200,
     textChunkLimit: Number.isFinite(textChunkLimit) ? textChunkLimit : 1900,
+
+    voiceEnabled,
+    whisperBin: expandHome(env.WHISPER_BIN || "whisper-cli"),
+    whisperModel,
+    whisperThreads: positiveNumber(env.WHISPER_THREADS, 8),
+    voiceLanguage: env.VOICE_LANGUAGE || "en",
+    voiceMaxBytes: positiveNumber(env.VOICE_MAX_BYTES, 25 * 1024 * 1024),
+    voiceMaxSeconds: positiveNumber(env.VOICE_MAX_SECONDS, 300),
+    voiceTimeoutMs: positiveNumber(env.VOICE_TIMEOUT_MS, 180_000),
+    voiceTempDir: path.resolve(expandHome(env.VOICE_TEMP_DIR || path.join(os.tmpdir(), "opencode", "voice"))),
+
+    ttsEnabled,
+    piperBin: expandHome(env.PIPER_BIN || "piper"),
+    piperModel,
+    ttsMaxChars: positiveNumber(env.TTS_MAX_CHARS, 1200),
   }
 }
