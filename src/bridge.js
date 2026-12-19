@@ -50,6 +50,10 @@ export class Bridge {
     return this.config.allowedUsers.has(userId)
   }
 
+  isAllowedBot(botId) {
+    return this.config.allowedBots.has(botId)
+  }
+
   isAllowedGuild(guildId) {
     if (this.config.allowedGuilds.size === 0) return true
     return Boolean(guildId) && this.config.allowedGuilds.has(guildId)

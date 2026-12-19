@@ -127,8 +127,13 @@ async function main() {
 
   discord.on(Events.MessageCreate, async (message) => {
     try {
-      if (!message.inGuild() || message.author.bot || message.system) return
-      if (!bridge.isAllowedUser(message.author.id) || !bridge.isAllowedGuild(message.guildId)) return
+      if (!message.inGuild() || message.system) return
+      const authorId = message.author.id
+      if (authorId === discord.user?.id) return
+      const allowedAuthor = message.author.bot
+        ? bridge.isAllowedBot(authorId)
+        : bridge.isAllowedUser(authorId)
+      if (!allowedAuthor || !bridge.isAllowedGuild(message.guildId)) return
 
       const bound = store.sessionForChannel(message.channelId)
       if (!bound) return

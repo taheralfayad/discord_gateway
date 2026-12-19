@@ -37,6 +37,7 @@ export function loadConfig(env = process.env) {
   }
 
   const allowedRoots = parseList(env.ALLOWED_DIRECTORIES).map((p) => path.resolve(expandHome(p)))
+  const allowedBots = parseList(env.ALLOWED_BOTS)
   const streamThrottleMs = Number(env.STREAM_THROTTLE_MS || 1200)
   const textChunkLimit = Math.min(Math.max(Number(env.TEXT_CHUNK_LIMIT || 1900), 500), 2000)
 
@@ -56,6 +57,7 @@ export function loadConfig(env = process.env) {
     discordToken: env.DISCORD_TOKEN,
     discordGuildId: env.DISCORD_GUILD_ID || null,
     allowedUsers: new Set(allowedUsers),
+    allowedBots: new Set(allowedBots),
     allowedGuilds: new Set(parseList(env.ALLOWED_GUILDS)),
     notifyChannelId: env.NOTIFY_CHANNEL_ID || null,
     defaultDirectory: path.resolve(expandHome(env.DEFAULT_DIRECTORY || process.cwd())),

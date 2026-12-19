@@ -162,6 +162,7 @@ Relevant OpenCode APIs used: `session.create`, `session.list`, `session.get`, `s
 
 - **Live-only events**: OpenCode's event stream does not replay missed events. On every (re)connect the bot re-lists pending permissions and forms for bound sessions and updates stale buttons. If the bot itself restarts, already-posted *form* controls from before the restart become inactive, while pending forms are re-posted from scratch when the session emits/resyncs; permission buttons embed their IDs and keep working.
 - **Text limits**: assistant text is split into ~1900-character messages. Code fences spanning a split may render awkwardly.
+- **Other apps/bots**: messages from other bots and webhooks are ignored unless their author ID/snowflake is listed in `ALLOWED_BOTS`. Oppee never replies to its own messages.
 - **Attachments** (images/files from Discord) are not forwarded to the agent yet; text only. Audio attachments are transcribed when voice mode is enabled (see above).
 - **Form support**: string (with/without options, `custom` single-select), number, integer, boolean, multiselect, and basic external fields. Conditional `when` conditions are evaluated for visibility. In a multiselect, choosing the custom "Other" option alone opens a modal; combining it with real options keeps only the real options. Options beyond 25 are not shown.
 - **Threads**: `/new` and `/attach` create a thread per session. If the bot lacks thread permissions (or is run inside a thread), it binds the current channel instead.
