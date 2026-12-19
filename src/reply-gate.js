@@ -14,8 +14,8 @@ function isBotMentioned(message, botId) {
  * Policies:
  * - all:     respond to every eligible message (legacy behavior)
  * - mention: respond only to @mentions or replies to oppee
- * - smart:   mentions/replies always pass; other messages are judged by a
- *            lightweight model call using recent thread context.
+ * - smart:   mentions/replies always pass; other messages are judged in a
+ *            short-lived OpenCode session using recent thread context.
  */
 export class ReplyGate {
   constructor({ oc, config, logger = console }) {
@@ -29,9 +29,11 @@ export class ReplyGate {
 
     if (await this.#isDirectlyAddressed(message, botUser?.id)) return true
     if (this.config.replyMode === "mention") return false
-    if (!this.oc?.experimental?.generate?.text) return this.config.replyGateFailOpen
+    if (!this.oc?.session?.create || !this.oc?.session?.generate) {
+      return this.config.replyGateFailOpen
+    }
 
-    return this.#askModel(message, botUser, text)
+    return this.#askGateSession(message, botUser, text)
   }
 
   async #isDirectlyAddressed(message, botId) {
@@ -74,7 +76,7 @@ export class ReplyGate {
       .join("\n")
   }
 
-  async #askModel(message, botUser, text) {
+  async #askGateSession(message, botUser, text) {
     const botId = botUser?.id
     const botName = botUser?.username ?? "oppee"
     const latestText = text ?? message.cleanContent ?? message.content ?? ""
@@ -93,11 +95,20 @@ ${context}
 
 Should ${botName} reply to the newest message?`
 
+    const signal = AbortSignal.timeout(this.config.replyGateTimeoutMs)
+    let sessionID = null
     try {
-      const response = await this.oc.experimental.generate.text(
-        { model: this.config.replyGateModel, prompt },
-        { signal: AbortSignal.timeout(this.config.replyGateTimeoutMs) },
+      const created = await this.oc.session.create(
+        {
+          title: "oppee reply gate",
+          model: this.config.replyGateModel,
+        },
+        { signal },
       )
+      sessionID = created?.id ?? created?.data?.id
+      if (!sessionID) throw new Error("gate session creation returned no session ID")
+
+      const response = await this.oc.session.generate({ sessionID, prompt }, { signal })
       const answer = String(response?.text ?? response?.data?.text ?? "").trim()
       const match = answer.match(/^(yes|no)\b/i)
       if (!match) {
@@ -114,6 +125,14 @@ Should ${botName} reply to the newest message?`
     } catch (err) {
       this.logger.warn("[reply-gate] classifier failed:", err?.message ?? err)
       return this.config.replyGateFailOpen
+    } finally {
+      if (sessionID) {
+        try {
+          await this.oc.session.remove({ sessionID })
+        } catch (err) {
+          this.logger.warn("[reply-gate] could not remove gate session:", err?.message ?? err)
+        }
+      }
     }
   }
 }
