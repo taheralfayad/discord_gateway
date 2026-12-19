@@ -7,19 +7,35 @@ import { truncate } from "./format.js"
 export const commandData = [
   new SlashCommandBuilder()
     .setName("new")
-    .setDescription("Create a new OpenCode session and bind it to a thread here")
+    .setDescription("Create a new OpenCode session and bind it here")
     .addStringOption((o) =>
       o
         .setName("directory")
         .setDescription("Project directory: absolute, ~/..., or relative to DEFAULT_DIRECTORY")
         .setRequired(false),
     )
-    .addStringOption((o) => o.setName("title").setDescription("Optional session title").setRequired(false)),
+    .addStringOption((o) => o.setName("title").setDescription("Optional session title").setRequired(false))
+    .addBooleanOption((o) =>
+      o
+        .setName("direct")
+        .setDescription("Reply directly in this channel instead of creating a thread")
+        .setRequired(false),
+    ),
   new SlashCommandBuilder()
     .setName("attach")
-    .setDescription("Bind a new thread here to an existing OpenCode session")
+    .setDescription("Bind a new thread or this channel to an existing OpenCode session")
     .addStringOption((o) =>
-      o.setName("session_id").setDescription("Session ID (see /sessions)").setRequired(true).setAutocomplete(false),
+      o
+        .setName("session_id")
+        .setDescription("Session ID (see /sessions)")
+        .setRequired(true)
+        .setAutocomplete(false),
+    )
+    .addBooleanOption((o) =>
+      o
+        .setName("direct")
+        .setDescription("Reply directly in this channel instead of creating a thread")
+        .setRequired(false),
     ),
   new SlashCommandBuilder().setName("sessions").setDescription("List recent OpenCode sessions"),
   new SlashCommandBuilder().setName("status").setDescription("Show the OpenCode session bound to this channel"),
@@ -74,10 +90,10 @@ function threadName(name, fallback) {
  * regular channel; binds the current thread/channel when thread creation is
  * not possible.
  */
-async function bindToThread(channel, session, bridge) {
-  if (channel.isThread()) {
+async function bindToThread(channel, session, bridge, { direct = false } = {}) {
+  if (channel.isThread() || direct) {
     bridge.store.bind(channel.id, session)
-    return { channelId: channel.id, createdThread: false }
+    return { channelId: channel.id, createdThread: false, direct }
   }
   if (typeof channel.threads?.create === "function") {
     try {
@@ -87,13 +103,13 @@ async function bindToThread(channel, session, bridge) {
         reason: `OpenCode session ${session.id}`,
       })
       bridge.store.bind(thread.id, session)
-      return { channelId: thread.id, createdThread: true }
+      return { channelId: thread.id, createdThread: true, direct }
     } catch (err) {
       bridge.logger.warn("[commands] could not create thread, binding channel instead:", err?.message ?? err)
     }
   }
   bridge.store.bind(channel.id, session)
-  return { channelId: channel.id, createdThread: false }
+  return { channelId: channel.id, createdThread: false, direct }
 }
 
 function boundMention(interaction, targetChannelId) {
@@ -125,9 +141,14 @@ const handlers = {
     const channel = await bridge.getChannel(interaction.channelId)
     if (!channel) return "Could not access this Discord channel."
 
-    const { channelId, createdThread } = await bindToThread(channel, bound, bridge)
+    const direct = interaction.options.getBoolean("direct") ?? false
+    const { channelId, createdThread } = await bindToThread(channel, bound, bridge, { direct })
     const where = boundMention(interaction, channelId)
-    const note = createdThread ? "" : " (bound this channel directly; give me Manage Threads to create a thread per session)"
+    const note = createdThread
+      ? ""
+      : direct
+        ? " (bound this channel directly as requested)"
+        : " (bound this channel directly; give me Manage Threads to create a thread per session)"
     return `✅ Created session \`${session.id}\` in \`${resolved.directory}\`.\nBound to ${where}.${note}\nSend a message there to talk to the agent.`
   },
 
@@ -148,9 +169,14 @@ const handlers = {
     const channel = await bridge.getChannel(interaction.channelId)
     if (!channel) return "Could not access this Discord channel."
 
-    const { channelId, createdThread } = await bindToThread(channel, bound, bridge)
+    const direct = interaction.options.getBoolean("direct") ?? false
+    const { channelId, createdThread } = await bindToThread(channel, bound, bridge, { direct })
     const where = boundMention(interaction, channelId)
-    const note = createdThread ? "" : " (bound this channel directly)"
+    const note = createdThread
+      ? ""
+      : direct
+        ? " (bound this channel directly as requested)"
+        : " (bound this channel directly)"
     return `✅ Bound ${where} to session \`${session.id}\`${bound.title ? ` — ${truncate(bound.title, 100)}` : ""}.${note}\nSend a message there to continue the session.`
   },
 
