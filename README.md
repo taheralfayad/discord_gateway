@@ -60,6 +60,13 @@ DEFAULT_DIRECTORY=/home/you
 ALLOWED_DIRECTORIES=/home/you
 ```
 
+### Reply gating
+
+By default oppee responds to every eligible message in a bound thread (`REPLY_MODE=all`).
+
+- `REPLY_MODE=mention` — respond only when oppee is @mentioned or someone replies directly to one of its messages.
+- `REPLY_MODE=smart` — mentions/replies always trigger a response; any other message is sent to a lightweight model call (`REPLY_GATE_MODEL`) together with recent thread context to decide whether oppee should reply. Classifier failures fall back to mention-only behavior unless `REPLY_GATE_FAIL_OPEN=1`.
+
 ### Let the agent ask you for approvals
 
 Out of the box OpenCode allows most tools, so the bot would rarely need to ask. Add rules to `opencode.jsonc` (project or `~/.config/opencode/opencode.jsonc`) so risky actions wait for a client decision:

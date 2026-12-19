@@ -5,6 +5,7 @@ import { Bridge } from "./bridge.js"
 import { commandData, handleCommand } from "./commands.js"
 import { loadConfig } from "./config.js"
 import { truncate } from "./format.js"
+import { ReplyGate } from "./reply-gate.js"
 import { Store } from "./store.js"
 import { pickAudioAttachment, transcribeAttachment } from "./voice.js"
 
@@ -91,6 +92,7 @@ async function main() {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   })
   const bridge = new Bridge({ oc, discord, config, store, logger })
+  const replyGate = new ReplyGate({ oc, config, logger })
   const ctx = { oc, bridge, config, store, logger }
 
   discord.on(Events.Error, (err) => logger.error("[discord] client error:", err?.message ?? err))
@@ -141,9 +143,10 @@ async function main() {
       const audio = config.voiceEnabled ? pickAudioAttachment(message, config.voiceMaxBytes) : null
       if (!text && !audio) return
 
-      await message.react("👀").catch(() => {})
       await runQueued(message.channelId, async () => {
         if (text) {
+          if (!(await replyGate.shouldReply(message, discord.user, { text }))) return
+          await message.react("👀").catch(() => {})
           await oc.session.prompt({ sessionID: bound.id, text })
           return
         }
@@ -153,6 +156,8 @@ async function main() {
             await message.reply("🎤 Couldn't hear anything in that voice note.").catch(() => {})
             return
           }
+          if (!(await replyGate.shouldReply(message, discord.user, { text: transcript }))) return
+          await message.react("👀").catch(() => {})
           await message.reply(truncate(`🎤 heard: ${transcript}`, 2000)).catch(() => {})
           await oc.session.prompt({ sessionID: bound.id, text: transcript })
         } catch (err) {

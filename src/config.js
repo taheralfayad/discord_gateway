@@ -18,6 +18,23 @@ function positiveNumber(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
+function parseReplyMode(value) {
+  const mode = String(value ?? "all").trim().toLowerCase()
+  if (!["all", "mention", "smart"].includes(mode)) {
+    throw new Error("REPLY_MODE must be one of: all, mention, smart")
+  }
+  return mode
+}
+
+function parseModel(value, fallback = "opencode/deepseek-v4.1-flash-free") {
+  const raw = String(value || fallback).trim()
+  const slash = raw.indexOf("/")
+  if (slash <= 0 || slash === raw.length - 1) {
+    return { providerID: "opencode", id: raw }
+  }
+  return { providerID: raw.slice(0, slash), id: raw.slice(slash + 1) }
+}
+
 export function expandHome(value) {
   if (value === "~") return os.homedir()
   if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(1))
@@ -40,6 +57,12 @@ export function loadConfig(env = process.env) {
   const allowedBots = parseList(env.ALLOWED_BOTS)
   const streamThrottleMs = Number(env.STREAM_THROTTLE_MS || 1200)
   const textChunkLimit = Math.min(Math.max(Number(env.TEXT_CHUNK_LIMIT || 1900), 500), 2000)
+  const replyMode = parseReplyMode(env.REPLY_MODE)
+  const replyGateModel = parseModel(env.REPLY_GATE_MODEL)
+  const replyGateContextMessages = Math.min(
+    Math.max(Math.floor(Number(env.REPLY_GATE_CONTEXT_MESSAGES || 12)), 2),
+    25,
+  )
 
   const voiceEnabled = parseBool(env.VOICE_ENABLED, false)
   const ttsEnabled = parseBool(env.TTS_ENABLED, false)
@@ -68,6 +91,12 @@ export function loadConfig(env = process.env) {
     opencodePassword: env.OPENCODE_PASSWORD || null,
     streamThrottleMs: Number.isFinite(streamThrottleMs) ? streamThrottleMs : 1200,
     textChunkLimit: Number.isFinite(textChunkLimit) ? textChunkLimit : 1900,
+
+    replyMode,
+    replyGateModel,
+    replyGateTimeoutMs: positiveNumber(env.REPLY_GATE_TIMEOUT_MS, 15_000),
+    replyGateContextMessages: Number.isFinite(replyGateContextMessages) ? replyGateContextMessages : 12,
+    replyGateFailOpen: parseBool(env.REPLY_GATE_FAIL_OPEN, false),
 
     voiceEnabled,
     whisperBin: expandHome(env.WHISPER_BIN || "whisper-cli"),
