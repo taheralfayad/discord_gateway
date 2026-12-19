@@ -13,7 +13,7 @@ It is a plain OpenCode **client** (it uses the same local service the TUI uses),
 ## Requirements
 
 - Node.js 22.9+ (uses `--env-file-if-exists`)
-- OpenCode V2 installed and on `PATH` on the machine running the bot (or an explicit `OPENCODE_URL` + `OPENCODE_TOKEN`)
+- OpenCode V2 installed and on `PATH` on the machine running the bot (or an explicit `OPENCODE_URL` plus `OPENCODE_PASSWORD` for `opencode serve` Basic auth, or `OPENCODE_TOKEN` for Bearer auth)
 - A Discord bot application (see below)
 
 ## 1. Create the Discord bot
@@ -165,7 +165,7 @@ Relevant OpenCode APIs used: `session.create`, `session.list`, `session.get`, `s
 - **Attachments** (images/files from Discord) are not forwarded to the agent yet; text only. Audio attachments are transcribed when voice mode is enabled (see above).
 - **Form support**: string (with/without options, `custom` single-select), number, integer, boolean, multiselect, and basic external fields. Conditional `when` conditions are evaluated for visibility. In a multiselect, choosing the custom "Other" option alone opens a modal; combining it with real options keeps only the real options. Options beyond 25 are not shown.
 - **Threads**: `/new` and `/attach` create a thread per session. If the bot lacks thread permissions (or is run inside a thread), it binds the current channel instead.
-- **Local service version**: `Service.ensure()` starts/uses the OpenCode service matching the installed `opencode` CLI. If you use a different server, set `OPENCODE_URL` (and `OPENCODE_TOKEN` if it requires auth).
+- **Local service version**: `Service.ensure()` starts/uses the OpenCode service matching the installed `opencode` CLI. If you use a different server, set `OPENCODE_URL` (with `OPENCODE_PASSWORD` for Basic auth or `OPENCODE_TOKEN` for Bearer auth).
 
 ## Security
 

@@ -63,6 +63,7 @@ export function loadConfig(env = process.env) {
     stateFile: path.resolve(env.STATE_FILE || "data/state.json"),
     opencodeUrl: env.OPENCODE_URL || null,
     opencodeToken: env.OPENCODE_TOKEN || null,
+    opencodePassword: env.OPENCODE_PASSWORD || null,
     streamThrottleMs: Number.isFinite(streamThrottleMs) ? streamThrottleMs : 1200,
     textChunkLimit: Number.isFinite(textChunkLimit) ? textChunkLimit : 1900,
 

@@ -37,7 +37,13 @@ async function runQueued(channelId, task) {
 
 async function createOpenCodeClient(config) {
   if (config.opencodeUrl) {
-    const headers = config.opencodeToken ? { authorization: `Bearer ${config.opencodeToken}` } : undefined
+    const headers = config.opencodePassword
+      ? {
+          authorization: `Basic ${Buffer.from(`opencode:${config.opencodePassword}`).toString("base64")}`,
+        }
+      : config.opencodeToken
+        ? { authorization: `Bearer ${config.opencodeToken}` }
+        : undefined
     logger.log(`[opencode] using explicit server ${config.opencodeUrl}`)
     return OpenCode.make({ baseUrl: config.opencodeUrl, headers })
   }
